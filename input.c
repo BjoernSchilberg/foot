@@ -716,7 +716,7 @@ keyboard_enter(void *data, struct wl_keyboard *wl_keyboard, uint32_t serial,
 
     term_kbd_focus_in(term);
     seat->kbd_focus = term;
-    seat->kbd.serial = serial;
+    seat->selection_serial = serial;
 }
 
 static bool
@@ -1590,7 +1590,7 @@ key_press_release(struct seat *seat, struct terminal *term, uint32_t serial,
 {
     xassert(serial != 0);
 
-    seat->kbd.serial = serial;
+    seat->selection_serial = serial;
     if (seat->kbd.xkb == NULL ||
         seat->kbd.xkb_keymap == NULL ||
         seat->kbd.xkb_state == NULL)
@@ -2329,7 +2329,7 @@ input_repeat(struct seat *seat, uint32_t key)
     xassert(seat->kbd_focus != NULL);
     struct terminal *term = seat->kbd_focus;
 
-    key_press_release(seat, term, seat->kbd.serial, key, XKB_KEY_DOWN);
+    key_press_release(seat, term, seat->selection_serial, key, XKB_KEY_DOWN);
 }
 
 static bool
@@ -2484,7 +2484,7 @@ wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
     int x = wl_fixed_to_int(surface_x) * term->scale;
     int y = wl_fixed_to_int(surface_y) * term->scale;
 
-    seat->pointer.serial = serial;
+    seat->cursor_shape_serial = serial;
     seat->pointer.hidden = false;
     seat->mouse.x = x;
     seat->mouse.y = y;
@@ -2600,7 +2600,7 @@ wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
             break;
 
         case TERM_SURF_GRID:
-            selection_finalize(seat, old_moused, seat->pointer.serial);
+            selection_finalize(seat, old_moused, seat->selection_serial);
             break;
 
         case TERM_SURF_NONE:
@@ -2970,6 +2970,7 @@ wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
     struct terminal *term = seat->mouse_focus;
 
     seat->pointer.hidden = false;
+    seat->selection_serial = serial;
 
     xassert(term != NULL);
 
@@ -3316,8 +3317,8 @@ alternate_scroll(struct seat *seat, int amount, int button)
         ? seat->kbd.key_arrow_up : seat->kbd.key_arrow_down;
 
     for (int i = 0; i < amount; i++)
-        key_press_release(seat, term, seat->kbd.serial, key, XKB_KEY_DOWN);
-    key_press_release(seat, term, seat->kbd.serial, key, XKB_KEY_UP);
+        key_press_release(seat, term, seat->selection_serial, key, XKB_KEY_DOWN);
+    key_press_release(seat, term, seat->selection_serial, key, XKB_KEY_UP);
 }
 
 static void
@@ -3338,7 +3339,7 @@ mouse_scroll(struct seat *seat, int amount, enum wl_pointer_axis axis)
             match_mouse_binding(seat, term, button);
 
         if (match != NULL)
-            execute_binding(seat, term, match, seat->pointer.serial, amount);
+            execute_binding(seat, term, match, seat->selection_serial, amount);
 
         seat->mouse.last_released_button = button;
     }
@@ -3565,6 +3566,7 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
 
     seat->touch.state = TOUCH_STATE_HELD;
     seat->touch.serial = serial;
+    seat->selection_serial = serial;
     seat->touch.time = time + term->conf->touch.long_press_delay;
     seat->touch.surface = surface;
     seat->touch.surface_kind = term_surface_kind(term, surface);
@@ -3588,6 +3590,8 @@ wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
     struct terminal *old_term = seat->mouse_focus;
     enum term_surface old_active_surface = term->active_surface;
     seat->mouse_focus = term;
+    seat->touch.serial = serial;
+    seat->selection_serial = serial;
     term->active_surface = seat->touch.surface_kind;
 
     switch (seat->touch.state) {
