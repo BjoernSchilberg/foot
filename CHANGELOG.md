@@ -73,6 +73,13 @@
 
 ## Unreleased
 ### Added
+
+* Support for optional config file import via the `include` directive,
+  by prepending the path with a `-` character ([#2449][2449]).
+
+[2449]: https://codeberg.org/dnkl/foot/issues/2449
+
+
 ### Changed
 
 * Cells with a non-default background colors, but otherwise empty, are

@@ -118,6 +118,8 @@ empty string to be set, but it must be quoted: *KEY=""*
 		- Multiple include directives are allowed, but only one path per
 		  directive.
 		- Nested imports are allowed.
+		- You can prepend a "*\-*" to the path to indicate optional
+		  import. Nonexistent files will be silently ignored.
 	
 	Default: _not set_.
 
