@@ -1,6 +1,6 @@
 # Changelog
 
-* [Unreleased](#unreleased)
+* [1.29.0](#1-29-0)
 * [1.28.0](#1-28-0)
 * [1.27.0](#1-27-0)
 * [1.26.1](#1-26-1)
@@ -71,7 +71,8 @@
 * [1.2.0](#1-2-0)
 
 
-## Unreleased
+## 1.29.0
+
 ### Added
 
 * Support for optional config file import via the `include` directive,
@@ -89,8 +90,6 @@
 [2462]: https://codeberg.org/dnkl/foot/issues/2462
 
 
-### Deprecated
-### Removed
 ### Fixed
 
 * Use-after-free during shutdown when footclient and the client
@@ -128,8 +127,14 @@
 [2525]: https://codeberg.org/dnkl/foot/pulls/2525
 
 
-### Security
 ### Contributors
+
+* Arnaudv6
+* Celina Sophie Kalus
+* CismonX
+* Joseph Britton
+* Martin Fischer
+* Samuel Willows
 
 
 ## 1.28.0
