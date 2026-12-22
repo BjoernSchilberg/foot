@@ -51,6 +51,26 @@ notify_free(struct terminal *term, struct notification *notif)
     memset(notif, 0, sizeof(*notif));
 }
 
+static inline struct notification
+notify_move(struct notification *notif)
+{
+    struct notification copy = *notif;
+    notif->id = NULL;
+    notif->title = NULL;
+    notif->body = NULL;
+    notif->category = NULL;
+    notif->app_id = NULL;
+    notif->icon_cache_id = NULL;
+    notif->icon_symbolic_name = NULL;
+    notif->icon_data = NULL;
+    notif->icon_data_sz = 0;
+    notif->icon_path = NULL;
+    notif->sound_name = NULL;
+    notif->icon_fd = -1;
+    notif->stdout_fd = -1;
+    return copy;
+}
+
 static bool
 write_icon_file(const void *data, size_t data_sz, int *fd, char **filename,
                 char **symbolic_name)
@@ -182,6 +202,22 @@ consume_stdout(struct notification *notif, bool eof)
     notif->stdout_sz = left;
 }
 
+static void NOINLINE
+notify_emit_queued_replacement(struct terminal *term,
+                               const struct notification *original)
+{
+    tll_foreach(term->queued_notifications, it) {
+        struct notification *n = &it->item;
+        if (!streq(n->id, original->id))
+            continue;
+
+        notify_notify(term, n);
+        notify_free(term, n);
+        tll_remove(term->queued_notifications, it);
+        break;
+    }
+}
+
 static bool
 fdm_notify_stdout(struct fdm *fdm, int fd, int events, void *data)
 {
@@ -237,18 +273,8 @@ fdm_notify_stdout(struct fdm *fdm, int fd, int events, void *data)
 
     /* If we received an external ID, check if we have a queued
        replacement notification */
-    if (!had_external_id && notif != NULL && notif->external_id != 0) {
-        tll_foreach(term->queued_notifications, it) {
-            struct notification *n = &it->item;
-            if (!streq(n->id, notif->id))
-                continue;
-
-            notify_notify(term, n);
-            notify_free(term, n);
-            tll_remove(term->queued_notifications, it);
-            break;
-        }
-    }
+    if (!had_external_id && notif != NULL && notif->external_id != 0)
+        notify_emit_queued_replacement(term, notif);
 
     return true;
 }
@@ -327,8 +353,14 @@ notif_done(struct reaper *reaper, pid_t pid, int status, void *data)
             term_to_slave(term, reply, n);
         }
 
-        notify_free(term, notif);
+        /* Must remove before emitting queued replacement, since
+           otherwise the replacement will just end up on the queue
+           again */
+        struct notification copy = notify_move(notif);
         tll_remove(term->active_notifications, it);
+
+        notify_emit_queued_replacement(term, &copy);
+        notify_free(term, &copy);
         return;
     }
 }
@@ -356,26 +388,6 @@ expand_action_to_argv(struct terminal *term, const char *name, const char *label
 
     free(expanded);
     return true;
-}
-
-static inline struct notification
-notify_move(struct notification *notif)
-{
-    struct notification copy = *notif;
-    notif->id = NULL;
-    notif->title = NULL;
-    notif->body = NULL;
-    notif->category = NULL;
-    notif->app_id = NULL;
-    notif->icon_cache_id = NULL;
-    notif->icon_symbolic_name = NULL;
-    notif->icon_data = NULL;
-    notif->icon_data_sz = 0;
-    notif->icon_path = NULL;
-    notif->sound_name = NULL;
-    notif->icon_fd = -1;
-    notif->stdout_fd = -1;
-    return copy;
 }
 
 bool
