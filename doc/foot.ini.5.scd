@@ -758,6 +758,7 @@ xdgtoken=95ebdfe56e4f47ddb5bba9d7dc3a2c35
 		--hint        string:sound-name:${sound-name}++
 		--replaces    ${replace-id}++
 		${action-argument}++
+		--print-id++
 		--print-token++
 		-- ${title} ${body}_.
 
