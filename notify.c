@@ -10,7 +10,7 @@
 #include <fcntl.h>
 
 #define LOG_MODULE "notify"
-#define LOG_ENABLE_DBG 0
+#define LOG_ENABLE_DBG 1
 #include "log.h"
 #include "config.h"
 #include "spawn.h"
@@ -211,6 +211,8 @@ notify_emit_queued_replacement(struct terminal *term,
         if (!streq(n->id, original->id))
             continue;
 
+        LOG_DBG("emitting queued replacement notification for ID=%s", n->id);
+
         notify_notify(term, n);
         notify_free(term, n);
         tll_remove(term->queued_notifications, it);
@@ -310,47 +312,52 @@ notif_done(struct reaper *reaper, pid_t pid, int status, void *data)
         if (notif->pid != pid)
             continue;
 
-        LOG_DBG("notification %s closed",
-                notif->id != NULL ? notif->id : "<unset>");
+        LOG_DBG("notification %s%s closed",
+                notif->id != NULL ? notif->id : "<unset>",
+                notif->replaced ? " (replaced)" : "");
 
-        if (notif->activated && notif->focus) {
-            if (notif->xdg_token == NULL) {
-                /* No token so request our own and let the compositor decide focus vs. urgency */
-                LOG_DBG("set window urgency on notification activation (no XDG token available)");
-                if (!wayl_win_set_urgent(term->window))
-                    LOG_WARN("cannot focus window: no activation token available");
-            } else {
-                LOG_DBG("focus window on notification activation: \"%s\"",
-                        notif->xdg_token);
-                wayl_activate(term->wl, term->window, notif->xdg_token);
-            }
-        }
-
-        if (notif->activated && notif->report_activated) {
-            LOG_DBG("sending notification activation event to client");
-
-            const char *id = notif->id != NULL ? notif->id : "0";
-
-            char button_nr[16] = {0};
-            if (notif->activated_button > 0) {
-                xsnprintf(
-                    button_nr, sizeof(button_nr), "%u", notif->activated_button);
+        if (!notif->replaced) {
+            if (notif->activated && notif->focus) {
+                if (notif->xdg_token == NULL) {
+                    /* No token so request our own and let the
+                       compositor decide focus vs. urgency */
+                    LOG_DBG("set window urgency on notification activation "
+                        "(no XDG token available)");
+                    if (!wayl_win_set_urgent(term->window))
+                        LOG_WARN("cannot focus window: no activation token available");
+                } else {
+                    LOG_DBG("focus window on notification activation: \"%s\"",
+                            notif->xdg_token);
+                    wayl_activate(term->wl, term->window, notif->xdg_token);
+                }
             }
 
-            char reply[7 + strlen(id) + 1 + strlen(button_nr) + 2 + 1];
-            size_t n = xsnprintf(
-                reply, sizeof(reply), "\033]99;i=%s;%s\033\\", id, button_nr);
-            term_to_slave(term, reply, n);
-        }
+            if (notif->activated && notif->report_activated) {
+                LOG_DBG("sending notification activation event to client");
 
-        if (notif->report_closed) {
-            LOG_DBG("sending notification close event to client");
+                const char *id = notif->id != NULL ? notif->id : "0";
 
-            const char *id = notif->id != NULL ? notif->id : "0";
-            char reply[7 + strlen(id) + 1 + 7 + 1 + 2 + 1];
-            size_t n = xsnprintf(
-                reply, sizeof(reply), "\033]99;i=%s:p=close;\033\\", id);
-            term_to_slave(term, reply, n);
+                char button_nr[16] = {0};
+                if (notif->activated_button > 0) {
+                    xsnprintf(
+                        button_nr, sizeof(button_nr), "%u", notif->activated_button);
+                }
+
+                char reply[7 + strlen(id) + 1 + strlen(button_nr) + 2 + 1];
+                size_t n = xsnprintf(
+                    reply, sizeof(reply), "\033]99;i=%s;%s\033\\", id, button_nr);
+                term_to_slave(term, reply, n);
+            }
+
+            if (notif->report_closed) {
+                LOG_DBG("sending notification close event to client");
+
+                const char *id = notif->id != NULL ? notif->id : "0";
+                char reply[7 + strlen(id) + 1 + 7 + 1 + 2 + 1];
+                size_t n = xsnprintf(
+                    reply, sizeof(reply), "\033]99;i=%s:p=close;\033\\", id);
+                term_to_slave(term, reply, n);
+            }
         }
 
         /* Must remove before emitting queued replacement, since
@@ -359,7 +366,9 @@ notif_done(struct reaper *reaper, pid_t pid, int status, void *data)
         struct notification copy = notify_move(notif);
         tll_remove(term->active_notifications, it);
 
-        notify_emit_queued_replacement(term, &copy);
+        if (!copy.replaced)
+            notify_emit_queued_replacement(term, &copy);
+
         notify_free(term, &copy);
         return;
     }
@@ -463,7 +472,8 @@ notify_notify(struct terminal *term, struct notification *notif)
                               notif->may_be_programatically_closed;
 
     uint32_t replaces_id = 0;
-    bool last_same_id_has_no_external_id = false;
+    bool queue_replacement = false;
+
     if (notif->id != NULL) {
         tll_foreach(term->active_notifications, it) {
             struct notification *existing = &it->item;
@@ -471,31 +481,29 @@ notify_notify(struct terminal *term, struct notification *notif)
             if (existing->id == NULL)
                 continue;
 
+            if (existing->replaced)
+                continue;
+
             if (!streq(existing->id, notif->id))
                 continue;
 
-            /*
-             * When replacing/updating a notification, we may have
-             * *multiple* notification helpers running for the "same"
-             * notification. Make sure only the *last* notification's
-             * report closed/activated are honored, to avoid sending
-             * multiple reports.
-             *
-             * This also means we cannot 'break' out of the loop - we
-             * must check *all* notifications.
-             */
             if (existing->external_id != 0) {
+                /* There should be at most 1 notification with the
+                   same ID, that hasn't yet been replaced/updated */
+                assert(replaces_id == 0);
+
                 replaces_id = existing->external_id;
+                existing->replaced = true;
                 existing->focus = false;
                 existing->report_activated = false;
                 existing->report_closed = false;
             } else
-                last_same_id_has_no_external_id = true;
+                queue_replacement = true;
         }
     }
 
-    if (last_same_id_has_no_external_id) {
-        LOG_WARN("replaced notification (ID=%s) has no external ID yet, "
+    if (queue_replacement) {
+        LOG_DBG("replaced notification (ID=%s) has no external ID yet, "
                 "queueing replacement notification", notif->id);
 
         notif->pid = 0;
