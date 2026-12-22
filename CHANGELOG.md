@@ -78,6 +78,15 @@
 ### Deprecated
 ### Removed
 ### Fixed
+
+* Notifications with the same ID not replacing previous notification
+  if sent in very quick succession. **Make sure
+  `desktop-notifications.command` has `--print-id`** ([#2472][2472]).
+
+
+[2472]: https://codeberg.org/dnkl/foot/issues/2472
+
+
 ### Security
 ### Contributors
 

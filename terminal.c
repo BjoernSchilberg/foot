@@ -1413,6 +1413,7 @@ term_init(const struct config *conf, struct fdm *fdm, struct reaper *reaper,
         .ime_enabled = true,
 #endif
         .active_notifications = tll_init(),
+        .queued_notifications = tll_init(),
         .argc = foot_argc,
         .argv = xcalloc(foot_argc, sizeof(char *)),
     };
@@ -1941,6 +1942,10 @@ term_destroy(struct terminal *term)
         notify_free(term, &it->item);
         tll_remove(term->active_notifications, it);
     }
+    tll_foreach(term->queued_notifications, it) {
+        notify_free(term, &it->item);
+        tll_remove(term->queued_notifications, it);
+    }
 
     for (size_t i = 0; i < ALEN(term->notification_icons); i++)
         notify_icon_free(&term->notification_icons[i]);
@@ -2173,6 +2178,10 @@ term_reset(struct terminal *term, bool hard)
     tll_foreach(term->active_notifications, it) {
         notify_free(term, &it->item);
         tll_remove(term->active_notifications, it);
+    }
+    tll_foreach(term->queued_notifications, it) {
+        notify_free(term, &it->item);
+        tll_remove(term->queued_notifications, it);
     }
 
     for (size_t i = 0; i < ALEN(term->notification_icons); i++)

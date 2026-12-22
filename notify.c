@@ -185,8 +185,9 @@ consume_stdout(struct notification *notif, bool eof)
 static bool
 fdm_notify_stdout(struct fdm *fdm, int fd, int events, void *data)
 {
-    const struct terminal *term = data;
+    struct terminal *term = data;
     struct notification *notif = NULL;
+    bool had_external_id = false;
 
     /* Find notification */
     tll_foreach(term->active_notifications, it) {
@@ -196,6 +197,10 @@ fdm_notify_stdout(struct fdm *fdm, int fd, int events, void *data)
         }
     }
 
+    if (notif != NULL && notif->external_id != 0)
+        had_external_id = true;
+
+
     if (events & EPOLLIN) {
         char buf[512];
         ssize_t count = read(fd, buf, sizeof(buf) - 1);
@@ -204,7 +209,7 @@ fdm_notify_stdout(struct fdm *fdm, int fd, int events, void *data)
             if (errno == EINTR)
                 return true;
 
-            LOG_ERRNO("failed to read notification activation token");
+            LOG_ERRNO("failed to read notification data");
             return false;
         }
 
@@ -227,6 +232,21 @@ fdm_notify_stdout(struct fdm *fdm, int fd, int events, void *data)
         if (notif != NULL) {
             notif->stdout_fd = -1;
             consume_stdout(notif, true);
+        }
+    }
+
+    /* If we received an external ID, check if we have a queued
+       replacement notification */
+    if (!had_external_id && notif != NULL && notif->external_id != 0) {
+        tll_foreach(term->queued_notifications, it) {
+            struct notification *n = &it->item;
+            if (!streq(n->id, notif->id))
+                continue;
+
+            notify_notify(term, n);
+            notify_free(term, n);
+            tll_remove(term->queued_notifications, it);
+            break;
         }
     }
 
@@ -338,6 +358,26 @@ expand_action_to_argv(struct terminal *term, const char *name, const char *label
     return true;
 }
 
+static inline struct notification
+notify_move(struct notification *notif)
+{
+    struct notification copy = *notif;
+    notif->id = NULL;
+    notif->title = NULL;
+    notif->body = NULL;
+    notif->category = NULL;
+    notif->app_id = NULL;
+    notif->icon_cache_id = NULL;
+    notif->icon_symbolic_name = NULL;
+    notif->icon_data = NULL;
+    notif->icon_data_sz = 0;
+    notif->icon_path = NULL;
+    notif->sound_name = NULL;
+    notif->icon_fd = -1;
+    notif->stdout_fd = -1;
+    return copy;
+}
+
 bool
 notify_notify(struct terminal *term, struct notification *notif)
 {
@@ -411,11 +451,15 @@ notify_notify(struct terminal *term, struct notification *notif)
                               notif->may_be_programatically_closed;
 
     uint32_t replaces_id = 0;
+    bool last_same_id_has_no_external_id = false;
     if (notif->id != NULL) {
         tll_foreach(term->active_notifications, it) {
             struct notification *existing = &it->item;
 
             if (existing->id == NULL)
+                continue;
+
+            if (!streq(existing->id, notif->id))
                 continue;
 
             /*
@@ -428,12 +472,35 @@ notify_notify(struct terminal *term, struct notification *notif)
              * This also means we cannot 'break' out of the loop - we
              * must check *all* notifications.
              */
-            if (existing->external_id != 0 && streq(existing->id, notif->id)) {
+            if (existing->external_id != 0) {
                 replaces_id = existing->external_id;
+                existing->focus = false;
                 existing->report_activated = false;
                 existing->report_closed = false;
+            } else
+                last_same_id_has_no_external_id = true;
+        }
+    }
+
+    if (last_same_id_has_no_external_id) {
+        LOG_WARN("replaced notification has no external ID yet, "
+                 "queueing replacement notification");
+
+        notif->pid = 0;
+
+        /* Check if we already have a queued notification for this
+           ID. If so, replace it */
+        tll_foreach(term->queued_notifications, it) {
+            struct notification *n = &it->item;
+            if (streq(n->id, notif->id)) {
+                notify_free(term, n);
+                tll_remove(term->queued_notifications, it);
+                break;
             }
         }
+
+        tll_push_back(term->queued_notifications, notify_move(notif));
+        return true;
     }
 
     char replaces_id_str[16];
@@ -560,23 +627,7 @@ notify_notify(struct terminal *term, struct notification *notif)
             track_notification = false;
             /* Non-fatal */
         } else {
-            tll_push_back(term->active_notifications, *notif);
-
-            /* We've taken over ownership of all data; clear, so that
-               notify_free() doesn't double free */
-            notif->id = NULL;
-            notif->title = NULL;
-            notif->body = NULL;
-            notif->category = NULL;
-            notif->app_id = NULL;
-            notif->icon_cache_id = NULL;
-            notif->icon_symbolic_name = NULL;
-            notif->icon_data = NULL;
-            notif->icon_data_sz = 0;
-            notif->icon_path = NULL;
-            notif->sound_name = NULL;
-            notif->icon_fd = -1;
-            notif->stdout_fd = -1;
+            tll_push_back(term->active_notifications, notify_move(notif));
             struct notification *new_notif = &tll_back(term->active_notifications);
 
             /* We don't need these anymore. They'll be free:d by the caller */
