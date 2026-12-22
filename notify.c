@@ -495,8 +495,8 @@ notify_notify(struct terminal *term, struct notification *notif)
     }
 
     if (last_same_id_has_no_external_id) {
-        LOG_WARN("replaced notification has no external ID yet, "
-                 "queueing replacement notification");
+        LOG_WARN("replaced notification (ID=%s) has no external ID yet, "
+                "queueing replacement notification", notif->id);
 
         notif->pid = 0;
 
