@@ -1,7 +1,7 @@
 # Packaging
 
 Builds `foot-memlimits`, foot with the memory-limit patches from this
-repository, for Arch Linux and Debian forky, and publishes signed
+repository, for Arch Linux (x86_64), Arch Linux ARM (aarch64) and Debian forky, and publishes signed
 package repositories on GitHub Pages: <https://bjoernschilberg.github.io/foot/>
 (setup instructions are on that page).
 
@@ -26,6 +26,9 @@ release, so users get no pointless update.
 | `version.sh` | Prints upstream version and release number |
 | `arch/PKGBUILD.in` | PKGBUILD template |
 | `build-arch.sh` | Builds the Arch package into `dist/` (non-root) |
+| `arch/build-as-root.sh` | Installs build dependencies in a fresh Arch container, then runs `build-arch.sh` |
+| `arch/alarm-image.sh` | Imports the signed Arch Linux ARM root file system as docker image (aarch64 runner) |
+| `arch/archlinuxarm-builder.asc` | Arch Linux ARM build key, to check that root file system |
 | `debian/` | Debian packaging, copied to `./debian` by `build-deb.sh` |
 | `build-deb.sh` | Builds the Debian package into `dist/` |
 | `publish-arch.sh` | Signed pacman repository in `site/arch/x86_64` |
@@ -45,8 +48,8 @@ expiry, no passphrase; only used for this repository).
 
 ## Limitations
 
-- Packages are built against the current `archlinux:latest` and
-  `debian:forky` images. Keep the machines up to date; a library soname
+- Packages are built against the current `archlinux:latest`, Arch Linux
+  ARM (official root file system, upgraded) and `debian:forky`. Keep the machines up to date; a library soname
   bump in the distribution needs a rebuild (re-run the workflow after a
   new commit).
 - The repositories only contain the latest build. Older builds are
