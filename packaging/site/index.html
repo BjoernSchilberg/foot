@@ -45,6 +45,8 @@ sudo tee -a /etc/pacman.conf &lt;&lt;'EOF'
 [foot-memlimits]
 Server = https://bjoernschilberg.github.io/foot/arch/$arch
 EOF
-sudo pacman -Sy foot-memlimits</code></pre>
+sudo pacman -Syu foot-memlimits</code></pre>
+<p>Use <code>-Syu</code>, not <code>-Sy</code>: the package is built against current Arch
+libraries, and refreshing the databases without upgrading is an unsupported partial upgrade.</p>
 </body>
 </html>
