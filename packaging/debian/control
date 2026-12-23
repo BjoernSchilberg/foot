@@ -1,0 +1,42 @@
+Source: foot-memlimits
+Section: x11
+Priority: optional
+Maintainer: Bjoern Schilberg <BjoernSchilberg@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               git,
+               meson (>= 0.59),
+               ninja-build,
+               wayland-protocols (>= 1.41),
+               libxkbcommon-dev (>= 1.6.0),
+               pkgconf,
+               libpixman-1-dev,
+               libfreetype-dev,
+               libfontconfig-dev,
+               libwayland-dev,
+               libtllist-dev (>= 1.1.0),
+               libfcft-dev (>= 3.3.1),
+               libfcft-dev (<< 4.0.0),
+               libffi-dev,
+               libharfbuzz-dev,
+               libutf8proc-dev,
+               systemd-dev,
+               scdoc
+Standards-Version: 4.7.4
+Homepage: https://github.com/BjoernSchilberg/foot
+
+Package: foot-memlimits
+Architecture: any
+Provides: foot (= ${source:Upstream-Version}), x-terminal-emulator
+Conflicts: foot
+Replaces: foot
+Depends: ${misc:Depends}, ${shlibs:Depends}, ncurses-term (>= 6.4+20230625-2)
+Suggests: foot-themes
+Description: Fast, lightweight and minimalistic Wayland terminal emulator (with memory-limit patches)
+ foot is a fast, lightweight and minimalistic Wayland terminal emulator.
+ .
+ This build adds local patches that put upper limits on the OSC, DCS
+ (XTGETTCAP) and client reply buffers, which upstream lets grow without
+ bound. It replaces the foot package.
+ .
+ The patches were written with AI assistance and are not part of foot
+ upstream (https://codeberg.org/dnkl/foot).

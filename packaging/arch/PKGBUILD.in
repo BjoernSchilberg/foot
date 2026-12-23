@@ -1,0 +1,38 @@
+# foot with the local memory-limit patches, as an Arch Linux package.
+# @VERSION@ and @RELEASE@ are filled in by packaging/build-arch.sh,
+# which also links the source tree to "$startdir/foot".
+
+pkgname=foot-memlimits
+pkgver=@VERSION@
+pkgrel=@RELEASE@
+pkgdesc='Fast, lightweight and minimalistic Wayland terminal emulator (with memory-limit patches)'
+arch=(x86_64)
+url='https://github.com/BjoernSchilberg/foot'
+license=(MIT)
+depends=(fcft fontconfig libutf8proc libxkbcommon ncurses pixman wayland)
+makedepends=(git meson ninja scdoc tllist wayland-protocols)
+optdepends=('foot-terminfo: extra non-standard features over terminfo included in ncurses')
+provides=("foot=$pkgver")
+conflicts=(foot)
+backup=(etc/xdg/foot/foot.ini)
+options=('!debug')
+
+build() {
+    meson setup \
+        --prefix=/usr \
+        --buildtype=release \
+        --wrap-mode=nodownload \
+        -Db_lto=true \
+        -Dterminfo=disabled \
+        build "$startdir/foot"
+    ninja -C build
+}
+
+check() {
+    meson test -C build --print-errorlogs
+}
+
+package() {
+    DESTDIR="$pkgdir" ninja -C build install
+    install -Dm644 "$startdir/foot/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
