@@ -1,0 +1,8 @@
+# Keep the GitHub Actions used by the workflows up to date
+# (e.g. actions/checkout moving to a newer Node.js runtime).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
