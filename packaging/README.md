@@ -12,9 +12,12 @@ request triggers a new package build.
 
 ## Versions
 
-`<upstream version>-<release>`, e.g. `1.29.0-11`. The release number is
-the count of commits since the upstream tag (`version.sh`), so every
-merge into `master` produces a higher version.
+`<upstream version>-<release>`, e.g. `1.29.0-20`. The release number
+counts the commits since the upstream tag up to the last merge that
+changed foot or its packaging (`version.sh`). Changes that only touch
+`.github/`, `packaging/site/`, this README or the public key keep the
+version: the workflow then republishes the packages of the existing
+release, so users get no pointless update.
 
 ## Files
 

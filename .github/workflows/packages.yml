@@ -108,21 +108,32 @@ jobs:
           echo "fpr=$fpr" >>"$GITHUB_OUTPUT"
 
       - name: Create GitHub release
+        # The version only changes with foot or its packaging (see
+        # packaging/version.sh). If its release exists already, publish
+        # that release's packages instead of the fresh build, so that
+        # the repositories keep serving the exact files users installed.
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -- $(packaging/version.sh)
           tag="$1-$2"
+          commit=$3
           echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "commit=$commit" >>"$GITHUB_OUTPUT"
           if gh release view "$tag" >/dev/null 2>&1; then
-              echo "Release $tag exists already."
+              echo "Release $tag exists already, publishing its packages."
+              rm -rf dist
+              gh release download "$tag" --dir dist \
+                  --pattern '*.deb' --pattern '*.pkg.tar.zst'
           else
               (cd dist && sha256sum * >SHA256SUMS)
-              gh release create "$tag" dist/* --target "$GITHUB_SHA" \
+              gh release create "$tag" dist/* --target "$commit" \
                   --title "foot-memlimits $tag" \
-                  --notes "foot $1 with the memory-limit patches, build $2 (commit ${GITHUB_SHA::8}). Install from the package repositories: https://bjoernschilberg.github.io/foot/"
+                  --notes "foot $1 with the memory-limit patches, build $2 (commit ${commit::8}). Install from the package repositories: https://bjoernschilberg.github.io/foot/"
+              rm dist/SHA256SUMS
           fi
+          ls -l dist
 
       - name: Build pacman repository
         env:
@@ -155,9 +166,10 @@ jobs:
         env:
           SIGNING_FPR: ${{ steps.key.outputs.fpr }}
           TAG: ${{ steps.release.outputs.tag }}
+          COMMIT: ${{ steps.release.outputs.commit }}
         run: |
           cp packaging/foot-memlimits.asc site/
-          sed -e "s/@VERSION@/$TAG/" -e "s/@COMMIT@/${GITHUB_SHA::8}/" \
+          sed -e "s/@VERSION@/$TAG/" -e "s/@COMMIT@/${COMMIT::8}/" \
               -e "s/@FINGERPRINT@/$SIGNING_FPR/g" \
               packaging/site/index.html >site/index.html
           find site -type f | sort
