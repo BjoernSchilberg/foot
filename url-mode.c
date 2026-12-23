@@ -170,7 +170,7 @@ activate_url(struct seat *seat, struct terminal *term, const struct url *url,
                 term_to_slave(term, "\033[201~", 6);
             term_reply_end(term);
         }
-        if (text_to_clipboard(seat, term, url_string, seat->kbd.serial)) {
+        if (text_to_clipboard(seat, term, url_string, seat->selection_serial)) {
             /* Now owned by our clipboard “manager” */
             url_string = NULL;
         }
