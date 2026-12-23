@@ -1,0 +1,50 @@
+# Packaging
+
+Builds `foot-memlimits`, foot with the memory-limit patches from this
+repository, for Arch Linux and Debian forky, and publishes signed
+package repositories on GitHub Pages: <https://bjoernschilberg.github.io/foot/>
+(setup instructions are on that page).
+
+`foot-memlimits` provides and replaces `foot`, so the distribution's
+`foot` package does not silently take its place on updates. New foot
+releases arrive through the upstream sync workflow: merging its pull
+request triggers a new package build.
+
+## Versions
+
+`<upstream version>-<release>`, e.g. `1.29.0-11`. The release number is
+the count of commits since the upstream tag (`version.sh`), so every
+merge into `master` produces a higher version.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `version.sh` | Prints upstream version and release number |
+| `arch/PKGBUILD.in` | PKGBUILD template |
+| `build-arch.sh` | Builds the Arch package into `dist/` (non-root) |
+| `debian/` | Debian packaging, copied to `./debian` by `build-deb.sh` |
+| `build-deb.sh` | Builds the Debian package into `dist/` |
+| `publish-arch.sh` | Signed pacman repository in `site/arch/x86_64` |
+| `publish-debian.sh` | Signed apt repository in `site/debian` |
+| `site/index.html` | Landing page with setup instructions |
+| `foot-memlimits.asc` | Public signing key |
+
+The workflow is `.github/workflows/packages.yml`. Pull requests only
+build the packages; pushes to `master` also create a GitHub release and
+deploy the repositories. The private signing key is stored in the
+`PACKAGE_SIGNING_KEY` secret.
+
+## Signing key
+
+Fingerprint `F05B8187B7E6E59A5E06606C64CCA63D938CC33E` (ed25519, no
+expiry, no passphrase; only used for this repository).
+
+## Limitations
+
+- Packages are built against the current `archlinux:latest` and
+  `debian:forky` images. Keep the machines up to date; a library soname
+  bump in the distribution needs a rebuild (re-run the workflow after a
+  new commit).
+- The repositories only contain the latest build. Older builds are
+  attached to the GitHub releases.
