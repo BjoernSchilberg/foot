@@ -9,12 +9,16 @@ set -eu
 if [ "$(uname -m)" = aarch64 ]; then
     # Fresh Arch Linux ARM root file system: set up the keyring, remove
     # the kernel and firmware (useless in a container, and upgrading them
-    # would run mkinitcpio) and skip the free space check.
+    # would run mkinitcpio), skip the free space check and turn off
+    # pacman's download sandbox, which Landlock cannot apply in a
+    # container (as in the official archlinux image).
     pacman-key --init
     pacman-key --populate archlinuxarm
     kernel=$(pacman -Qq | grep -E '^linux-(aarch64|firmware)' || true)
     [ -z "$kernel" ] || pacman -Rdd --noconfirm $kernel
     sed -i 's/^CheckSpace/#CheckSpace/' /etc/pacman.conf
+    grep -q '^DisableSandbox' /etc/pacman.conf ||
+        sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
 fi
 
 pacman -Syu --noconfirm --needed \
