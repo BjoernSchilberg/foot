@@ -462,7 +462,7 @@ tab_set(struct terminal *term)
 }
 
 static void
-action_esc_dispatch(struct terminal *term, uint8_t final)
+esc_dispatch(struct terminal *term, uint8_t final)
 {
     LOG_DBG("ESC: %s", esc_as_string(term, final));
 
@@ -589,10 +589,24 @@ action_esc_dispatch(struct terminal *term, uint8_t final)
     }
 }
 
+/*
+ * Replies triggered by one escape sequence are collected and sent (or
+ * dropped) as a whole; see term_reply_begin().
+ */
+static void
+action_esc_dispatch(struct terminal *term, uint8_t final)
+{
+    term_reply_begin(term);
+    esc_dispatch(term, final);
+    term_reply_end(term);
+}
+
 static void
 action_csi_dispatch(struct terminal *term, uint8_t c)
 {
+    term_reply_begin(term);
     csi_dispatch(term, c);
+    term_reply_end(term);
 }
 
 static void
@@ -620,7 +634,9 @@ action_osc_end(struct terminal *term, uint8_t c)
 
     vt->osc.data[vt->osc.idx] = '\0';
     vt->osc.bel = c == '\a';
+    term_reply_begin(term);
     osc_dispatch(term);
+    term_reply_end(term);
 
     if (unlikely(vt->osc.idx >= 4096)) {
         free(vt->osc.data);
@@ -644,13 +660,17 @@ action_osc_put(struct terminal *term, uint8_t c)
 static void
 action_hook(struct terminal *term, uint8_t c)
 {
+    term_reply_begin(term);
     dcs_hook(term, c);
+    term_reply_end(term);
 }
 
 static void
 action_unhook(struct terminal *term, uint8_t c)
 {
+    term_reply_begin(term);
     dcs_unhook(term);
+    term_reply_end(term);
 }
 
 static void

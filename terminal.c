@@ -125,12 +125,78 @@ term_paste_data_to_slave(struct terminal *term, const void *data, size_t len)
     return data_to_slave(term, data, len, &term->ptmx_paste_buffers, NULL);
 }
 
+static void
+warn_ptmx_overflow(struct terminal *term)
+{
+    if (!term->ptmx_buffers_overflow_warned) {
+        LOG_WARN("client is not reading its input; "
+                 "dropping data (%zu bytes already queued)",
+                 term->ptmx_buffers_cost);
+        term->ptmx_buffers_overflow_warned = true;
+    }
+}
+
+static bool
+reply_append(struct terminal *term, const void *data, size_t len)
+{
+    if (term->reply.overflow)
+        return true;
+
+    if (PTMX_BUFFER_COST(term->reply.len + len) > PTMX_QUEUE_MAX_COST) {
+        term->reply.overflow = true;
+        return true;
+    }
+
+    if (term->reply.len + len > term->reply.size) {
+        size_t new_size = max(term->reply.size, 256);
+        while (new_size < term->reply.len + len)
+            new_size *= 2;
+        term->reply.data = xrealloc(term->reply.data, new_size);
+        term->reply.size = new_size;
+    }
+
+    memcpy(&term->reply.data[term->reply.len], data, len);
+    term->reply.len += len;
+    return true;
+}
+
+void
+term_reply_flush(struct terminal *term)
+{
+    if (term->reply.overflow)
+        LOG_WARN("reply too large (more than %zu bytes), dropping it",
+                 term->reply.len);
+    else if (term->reply.len > 0)
+        term_to_slave(term, term->reply.data, term->reply.len);
+
+    term->reply.len = 0;
+    term->reply.overflow = false;
+
+    if (term->reply.size > 4096) {
+        free(term->reply.data);
+        term->reply.data = NULL;
+        term->reply.size = 0;
+    }
+}
+
 bool
 term_to_slave(struct terminal *term, const void *data, size_t len)
 {
     if (term->ptmx < 0) {
         /* We're probably in "hold" */
         return false;
+    }
+
+    if (unlikely(term->reply.collecting))
+        return reply_append(term, data, len);
+
+    /*
+     * Reject messages that would exceed the queue limit on their own,
+     * before any part of them is written.
+     */
+    if (unlikely(PTMX_BUFFER_COST(len) > PTMX_QUEUE_MAX_COST)) {
+        warn_ptmx_overflow(term);
+        return true;
     }
 
     if (unlikely(tll_length(term->ptmx_buffers) > 0 ||
@@ -149,12 +215,7 @@ term_to_slave(struct terminal *term, const void *data, size_t len)
         if (unlikely(term->ptmx_buffers_cost + PTMX_BUFFER_COST(len) >
                      PTMX_QUEUE_MAX_COST))
         {
-            if (!term->ptmx_buffers_overflow_warned) {
-                LOG_WARN("client is not reading its input; "
-                         "dropping data (%zu bytes already queued)",
-                         term->ptmx_buffers_cost);
-                term->ptmx_buffers_overflow_warned = true;
-            }
+            warn_ptmx_overflow(term);
             return true;
         }
         enqueue_data_for_slave(data, len, 0, &term->ptmx_buffers,
@@ -1958,6 +2019,7 @@ term_destroy(struct terminal *term)
         free(it->item.data);
         tll_remove(term->ptmx_buffers, it);
     }
+    free(term->reply.data);
     tll_foreach(term->ptmx_paste_buffers, it) {
         free(it->item.data);
         tll_remove(term->ptmx_paste_buffers, it);

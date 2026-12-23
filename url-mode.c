@@ -160,6 +160,7 @@ activate_url(struct seat *seat, struct terminal *term, const struct url *url,
     switch (url->action) {
     case URL_ACTION_COPY:
         if (paste_url_to_self) {
+            term_reply_begin(term);
             if (term->bracketed_paste)
                 term_to_slave(term, "\033[200~", 6);
 
@@ -167,6 +168,7 @@ activate_url(struct seat *seat, struct terminal *term, const struct url *url,
 
             if (term->bracketed_paste)
                 term_to_slave(term, "\033[201~", 6);
+            term_reply_end(term);
         }
         if (text_to_clipboard(seat, term, url_string, seat->kbd.serial)) {
             /* Now owned by our clipboard “manager” */

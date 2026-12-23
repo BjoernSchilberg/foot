@@ -506,6 +506,19 @@ struct terminal {
     size_t ptmx_buffers_cost;  /* approx. heap used by ptmx_buffers */
     bool ptmx_buffers_overflow_warned;
 
+    /*
+     * Multi-part replies (e.g. an XTGETTCAP reply sent as header,
+     * name and ST) are collected here, between term_reply_begin()
+     * and term_reply_end(), and then queued or dropped as a whole.
+     */
+    struct {
+        char *data;
+        size_t size;
+        size_t len;
+        bool collecting;
+        bool overflow;
+    } reply;
+
     struct {
         bool esc_prefix;
         bool eight_bit;
@@ -857,6 +870,21 @@ void term_single_shift(struct terminal *term, enum charset_designator idx);
 
 void term_reset(struct terminal *term, bool hard);
 bool term_to_slave(struct terminal *term, const void *data, size_t len);
+void term_reply_flush(struct terminal *term);
+
+static inline void
+term_reply_begin(struct terminal *term)
+{
+    term->reply.collecting = true;
+}
+
+static inline void
+term_reply_end(struct terminal *term)
+{
+    term->reply.collecting = false;
+    if (unlikely(term->reply.len > 0 || term->reply.overflow))
+        term_reply_flush(term);
+}
 bool term_paste_data_to_slave(
     struct terminal *term, const void *data, size_t len);
 

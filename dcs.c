@@ -184,8 +184,13 @@ xtgettcap_put(struct terminal *term, uint8_t c)
      * Hard limit; an unterminated XTGETTCAP would otherwise buffer
      * all following output. Real requests are a few hundred bytes.
      */
-    if (unlikely(vt->dcs.idx >= 64 * 1024))
+    if (unlikely(vt->dcs.idx >= 64 * 1024)) {
+        /* Discard the whole request; dcs_unhook() frees the buffer */
+        LOG_WARN("XTGETTCAP request too large, ignoring");
+        vt->dcs.put_handler = NULL;
+        vt->dcs.unhook_handler = NULL;
         return;
+    }
 
     /* Grow buffer expontentially */
     if (vt->dcs.idx >= vt->dcs.size) {
