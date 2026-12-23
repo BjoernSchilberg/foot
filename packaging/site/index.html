@@ -32,9 +32,12 @@ URIs: https://bjoernschilberg.github.io/foot/debian
 Suites: forky
 Components: main
 Signed-By: /etc/apt/keyrings/foot-memlimits.asc
+Architectures: amd64
 EOF
 sudo apt update
 sudo apt install foot-memlimits</code></pre>
+<p><code>Architectures: amd64</code> keeps apt from asking for i386 indexes on
+multiarch systems; the repository only has amd64 packages.</p>
 
 <h2>Arch Linux (pacman)</h2>
 <pre><code>curl -fsSLo /tmp/foot-memlimits.asc https://bjoernschilberg.github.io/foot/foot-memlimits.asc
