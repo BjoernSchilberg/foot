@@ -64,8 +64,10 @@ jobs:
         run: apt-get build-dep -y ./packaging
 
       - name: Build package
+        # --system: debhelper runs the build with its own HOME, so a
+        # --global safe.directory entry would not be seen.
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
           packaging/build-deb.sh
 
       - uses: actions/upload-artifact@v7
