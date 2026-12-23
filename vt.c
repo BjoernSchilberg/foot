@@ -599,6 +599,7 @@ static void
 action_osc_start(struct terminal *term, uint8_t c)
 {
     term->vt.osc.idx = 0;
+    term->vt.osc.overflow = false;
 }
 
 static void
@@ -606,8 +607,16 @@ action_osc_end(struct terminal *term, uint8_t c)
 {
     struct vt *vt = &term->vt;
 
-    if (!osc_ensure_size(term, vt->osc.idx + 1))
+    if (unlikely(vt->osc.overflow) || !osc_ensure_size(term, vt->osc.idx + 1)) {
+        LOG_WARN("OSC string too large (more than %zu bytes), ignoring",
+                 vt->osc.idx);
+        free(vt->osc.data);
+        vt->osc.data = NULL;
+        vt->osc.size = 0;
+        vt->osc.idx = 0;
+        vt->osc.overflow = false;
         return;
+    }
 
     vt->osc.data[vt->osc.idx] = '\0';
     vt->osc.bel = c == '\a';
@@ -623,8 +632,12 @@ action_osc_end(struct terminal *term, uint8_t c)
 static void
 action_osc_put(struct terminal *term, uint8_t c)
 {
-    if (!osc_ensure_size(term, term->vt.osc.idx + 1))
+    if (unlikely(term->vt.osc.overflow))
         return;
+    if (!osc_ensure_size(term, term->vt.osc.idx + 1)) {
+        term->vt.osc.overflow = true;
+        return;
+    }
     term->vt.osc.data[term->vt.osc.idx++] = c;
 }
 

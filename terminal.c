@@ -49,9 +49,20 @@
 
 #define PTMX_TIMING 0
 
+/* Approximate heap cost of one queued buffer (data + list node + malloc) */
+#define PTMX_BUFFER_COST(len) ((len) + 64)
+
+/*
+ * Upper limit for data queued up for the client (replies to terminal
+ * queries, key presses). If the client never reads its input, foot
+ * would otherwise queue up replies until it runs out of memory. Paste
+ * data is not limited.
+ */
+#define PTMX_QUEUE_MAX_COST (16 * 1024 * 1024)
+
 static void
 enqueue_data_for_slave(const void *data, size_t len, size_t offset,
-                       ptmx_buffer_list_t *buffer_list)
+                       ptmx_buffer_list_t *buffer_list, size_t *cost)
 {
     struct ptmx_buffer queued = {
         .data = xmemdup(data, len),
@@ -59,11 +70,13 @@ enqueue_data_for_slave(const void *data, size_t len, size_t offset,
         .idx = offset,
     };
     tll_push_back(*buffer_list, queued);
+    if (cost != NULL)
+        *cost += PTMX_BUFFER_COST(len);
 }
 
 static bool
 data_to_slave(struct terminal *term, const void *data, size_t len,
-              ptmx_buffer_list_t *buffer_list)
+              ptmx_buffer_list_t *buffer_list, size_t *cost)
 {
     /*
      * Try a synchronous write first. If we fail to write everything,
@@ -76,7 +89,7 @@ data_to_slave(struct terminal *term, const void *data, size_t len,
         /* Switch to asynchronous mode; let FDM write the remaining data */
         if (!fdm_event_add(term->fdm, term->ptmx, EPOLLOUT))
             return false;
-        enqueue_data_for_slave(data, len, async_idx, buffer_list);
+        enqueue_data_for_slave(data, len, async_idx, buffer_list, cost);
         return true;
 
     case ASYNC_WRITE_DONE:
@@ -105,11 +118,11 @@ term_paste_data_to_slave(struct terminal *term, const void *data, size_t len)
         /* Don't even try to send data *now* if there's queued up
          * data, since that would result in events arriving out of
          * order. */
-        enqueue_data_for_slave(data, len, 0, &term->ptmx_paste_buffers);
+        enqueue_data_for_slave(data, len, 0, &term->ptmx_paste_buffers, NULL);
         return true;
     }
 
-    return data_to_slave(term, data, len, &term->ptmx_paste_buffers);
+    return data_to_slave(term, data, len, &term->ptmx_paste_buffers, NULL);
 }
 
 bool
@@ -133,11 +146,24 @@ term_to_slave(struct terminal *term, const void *data, size_t len)
          * client, do *not* mix that stream with other events
          * (https://codeberg.org/dnkl/foot/issues/101).
          */
-        enqueue_data_for_slave(data, len, 0, &term->ptmx_buffers);
+        if (unlikely(term->ptmx_buffers_cost + PTMX_BUFFER_COST(len) >
+                     PTMX_QUEUE_MAX_COST))
+        {
+            if (!term->ptmx_buffers_overflow_warned) {
+                LOG_WARN("client is not reading its input; "
+                         "dropping data (%zu bytes already queued)",
+                         term->ptmx_buffers_cost);
+                term->ptmx_buffers_overflow_warned = true;
+            }
+            return true;
+        }
+        enqueue_data_for_slave(data, len, 0, &term->ptmx_buffers,
+                               &term->ptmx_buffers_cost);
         return true;
     }
 
-    return data_to_slave(term, data, len, &term->ptmx_buffers);
+    return data_to_slave(term, data, len, &term->ptmx_buffers,
+                         &term->ptmx_buffers_cost);
 }
 
 static bool
@@ -154,6 +180,13 @@ fdm_ptmx_out(struct fdm *fdm, int fd, int events, void *data)
     {                                                                   \
         switch (async_write(term->ptmx, it->item.data, it->item.len, &it->item.idx)) { \
         case ASYNC_WRITE_DONE:                                          \
+            if (&(buffer_list) == &term->ptmx_buffers) {                \
+                term->ptmx_buffers_cost -= PTMX_BUFFER_COST(it->item.len); \
+                if (tll_length(term->ptmx_buffers) == 1) {              \
+                    term->ptmx_buffers_cost = 0;                        \
+                    term->ptmx_buffers_overflow_warned = false;         \
+                }                                                       \
+            }                                                           \
             free(it->item.data);                                        \
             tll_remove(buffer_list, it);                                \
             break;                                                      \

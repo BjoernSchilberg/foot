@@ -284,6 +284,7 @@ struct vt {
         size_t size;
         size_t idx;
         bool bel; /* true if OSC string was terminated by BEL */
+        bool overflow; /* true if the OSC string exceeded the size limit */
     } osc;
 
     /* Start coordinate for current OSC-8 URI */
@@ -502,6 +503,8 @@ struct terminal {
     bool is_sending_paste_data;
     ptmx_buffer_list_t ptmx_buffers;
     ptmx_buffer_list_t ptmx_paste_buffers;
+    size_t ptmx_buffers_cost;  /* approx. heap used by ptmx_buffers */
+    bool ptmx_buffers_overflow_warned;
 
     struct {
         bool esc_prefix;
