@@ -91,11 +91,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      pages-artifact: ${{ steps.pages-name.outputs.name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -182,9 +179,36 @@ jobs:
               packaging/site/index.html >site/index.html
           find site -type f | sort
 
+      # One name per attempt: re-running this job must not create a
+      # second artifact of the same name, which deploy-pages rejects. The
+      # deploy job takes the name from this job's output, so re-running
+      # only the deploy job still finds the artifact uploaded here; it is
+      # kept for GitHub's 30-day re-run window.
+      - id: pages-name
+        run: echo "name=github-pages-${{ github.run_attempt }}" >>"$GITHUB_OUTPUT"
+
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+          name: ${{ steps.pages-name.outputs.name }}
+          retention-days: 30
 
+  # Deploy in a separate job, after the artifact upload has finished:
+  # deploying in the same job as the upload failed repeatedly with "No
+  # artifacts named github-pages were found" once the run had four
+  # artifacts.
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.publish.outputs.pages-artifact }}
