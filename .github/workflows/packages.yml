@@ -1,8 +1,9 @@
 name: Packages
 
-# Builds foot-memlimits packages for Arch Linux and Debian forky. On
-# master, also creates a GitHub release and publishes signed pacman and
-# apt repositories on GitHub Pages (https://bjoernschilberg.github.io/foot/).
+# Builds foot-memlimits packages for Arch Linux (x86_64), Arch Linux ARM
+# (aarch64) and Debian forky. On master, also creates a GitHub release and
+# publishes signed pacman and apt repositories on GitHub Pages
+# (https://bjoernschilberg.github.io/foot/).
 
 on:
   push:
@@ -19,30 +20,37 @@ concurrency:
 
 jobs:
   arch:
-    name: Arch Linux package
-    runs-on: ubuntu-latest
-    container: archlinux:latest
+    name: Arch Linux package (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            image: archlinux:latest
+          # Arch Linux ARM has no official container image: import its
+          # signed root file system (packaging/arch/alarm-image.sh).
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: archlinuxarm
+    runs-on: ${{ matrix.runner }}
     steps:
-      - name: Install dependencies
-        run: >
-          pacman -Syu --noconfirm --needed
-          base-devel git meson ninja scdoc tllist wayland-protocols
-          fcft fontconfig libutf8proc libxkbcommon ncurses pixman wayland
-
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
+      - name: Import Arch Linux ARM image
+        if: matrix.arch == 'aarch64'
+        run: packaging/arch/alarm-image.sh
+
       - name: Build package
-        # makepkg refuses to run as root
         run: |
-          useradd -m builder
-          chown -R builder "$GITHUB_WORKSPACE"
-          su builder -c "git config --global --add safe.directory '$GITHUB_WORKSPACE' && cd '$GITHUB_WORKSPACE' && packaging/build-arch.sh"
+          docker run --rm -v "$PWD:/w" -w /w -e HOST_UID="$(id -u)" \
+              "${{ matrix.image }}" packaging/arch/build-as-root.sh
 
       - uses: actions/upload-artifact@v7
         with:
-          name: arch-package
+          name: arch-package-${{ matrix.arch }}
           path: dist/*.pkg.tar.zst
           if-no-files-found: error
 

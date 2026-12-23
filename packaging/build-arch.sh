@@ -16,7 +16,8 @@ sed -e "s/@VERSION@/$version/" -e "s/@RELEASE@/$release/" \
     packaging/arch/PKGBUILD.in >"$work/PKGBUILD"
 ln -s "$root" "$work/foot"
 
-(cd "$work" && makepkg --nodeps --noconfirm --cleanbuild)
+# PKGEXT: Arch Linux ARM defaults to .pkg.tar.xz
+(cd "$work" && PKGEXT=.pkg.tar.zst makepkg --nodeps --noconfirm --cleanbuild)
 
 mkdir -p dist
 mv "$work"/*.pkg.tar.zst dist/
