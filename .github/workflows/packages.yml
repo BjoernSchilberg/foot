@@ -137,9 +137,19 @@ jobs:
                   chown -R '"$(id -u):$(id -g)"' site'
 
       - name: Build apt repository
+        # apt-ftparchive is not installed on the runner
         env:
+          PACKAGE_SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
           SIGNING_FPR: ${{ steps.key.outputs.fpr }}
-        run: packaging/publish-debian.sh
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w \
+              -e PACKAGE_SIGNING_KEY -e SIGNING_FPR \
+              debian:forky sh -c '
+                  apt-get update -qq &&
+                  apt-get install -y -qq --no-install-recommends apt-utils gnupg >/dev/null &&
+                  printf "%s\n" "$PACKAGE_SIGNING_KEY" | gpg --batch --import &&
+                  packaging/publish-debian.sh &&
+                  chown -R '"$(id -u):$(id -g)"' site'
 
       - name: Add index page and key
         env:
