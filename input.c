@@ -1171,8 +1171,10 @@ legacy_kbd_protocol(struct seat *seat, struct terminal *term,
          * modifier is ignored.
          */
         if (term->meta.esc_prefix) {
+            term_reply_begin(term);
             term_to_slave(term, "\x1b", 1);
             term_to_slave(term, utf8, count);
+            term_reply_end(term);
         }
 
         else if (term->meta.eight_bit && count == 1) {
