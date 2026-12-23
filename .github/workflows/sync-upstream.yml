@@ -1,0 +1,72 @@
+name: Sync with upstream
+
+# Mirrors foot upstream (Codeberg) and opens a pull request when a new
+# release is available. See .github/scripts/sync-upstream.sh.
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays, 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      branch: ${{ steps.sync.outputs.branch }}
+      tag: ${{ steps.sync.outputs.tag }}
+      current: ${{ steps.sync.outputs.current }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Mirror upstream and merge new release
+        id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/sync-upstream.sh
+
+  # Pull requests created with GITHUB_TOKEN do not trigger other
+  # workflows, so the new branch is built and tested here.
+  test:
+    needs: sync
+    if: needs.sync.outputs.branch != ''
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.sync.outputs.branch }}
+
+  pull-request:
+    needs: [sync, test]
+    if: always() && needs.sync.outputs.branch != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ needs.sync.outputs.branch }}
+          TAG: ${{ needs.sync.outputs.tag }}
+          CURRENT: ${{ needs.sync.outputs.current }}
+          RESULT: ${{ needs.test.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body=$(cat <<EOF
+          Merges the upstream foot release **$TAG** into \`master\` (currently based on $CURRENT). The local patches stay on top.
+
+          Build and unit tests: **$RESULT** ([workflow run]($RUN_URL)).
+
+          Before merging, check the upstream changelog: https://codeberg.org/dnkl/foot/src/tag/$TAG/CHANGELOG.md
+
+          After merging, rebuild and install foot on t4b (\`~/src/foot\`) and robo-ts (\`robo-setup/user-setup.sh\`).
+          EOF
+          )
+          gh pr create --repo "$GITHUB_REPOSITORY" --base master --head "$BRANCH" \
+            --title "Update to foot $TAG" --body "$body"
