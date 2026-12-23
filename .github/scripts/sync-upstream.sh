@@ -45,7 +45,19 @@ fi
 
 branch="update/$latest"
 if git ls-remote --exit-code --heads "$REMOTE" "$branch" >/dev/null; then
-    echo "Branch $branch already exists; nothing to do."
+    # A pull request in any state (open, closed or merged) means this
+    # release has been handled. Without one, an earlier run pushed the
+    # branch but did not get to open the pull request (cancelled,
+    # failed job, gh error): resume with testing and the pull request.
+    prs=$(gh pr list --head "$branch" --state all --json number --jq 'length')
+    if [ "$prs" != "0" ]; then
+        echo "Branch $branch already has a pull request; nothing to do."
+        exit 0
+    fi
+    echo "Branch $branch exists without a pull request; resuming."
+    output branch "$branch"
+    output tag "$latest"
+    output current "$current"
     exit 0
 fi
 
